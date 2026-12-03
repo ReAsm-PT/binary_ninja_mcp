@@ -12,6 +12,7 @@ from ..core.binary_operations import BinaryOperations
 from ..core.config import Config
 from ..utils.number_utils import convert_number as util_convert_number
 from ..utils.string_utils import parse_int_or_default
+from .luoshu_api import LuoshuApi
 
 
 class MCPRequestHandler(BaseHTTPRequestHandler):
@@ -1901,6 +1902,24 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
             )
 
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/luoshu/v1":
+            try:
+                if self.headers.get("Origin") or self.headers.get("Transfer-Encoding"):
+                    self._send_json_response({"error": "不接受跨域或分块请求"}, 400)
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 65536:
+                    self._send_json_response({"error": "请求体限制为 64 KiB"}, 413)
+                    return
+                self.connection.settimeout(10)
+                request = json.loads(self.rfile.read(length))
+                if not hasattr(self.binary_ops, "_luoshu_api"):
+                    self.binary_ops._luoshu_api = LuoshuApi(self.binary_ops)
+                result = self.binary_ops._luoshu_api.dispatch(request)
+                self._send_json_response(result)
+            except (ValueError, OSError) as error:
+                self._send_json_response({"error": str(error)}, 400)
+            return
         try:
             if not self._check_binary_loaded():
                 return
@@ -2368,6 +2387,8 @@ class MCPServer:
         )
 
         self.server = HTTPServer(server_address, handler_class)
+        # 每次监听成功都创建新代次，旧客户端不能跨服务重启沿用目标。
+        self.binary_ops._luoshu_api = LuoshuApi(self.binary_ops)
         self.thread = threading.Thread(target=self.server.serve_forever)
         self.thread.daemon = True
         self.thread.start()

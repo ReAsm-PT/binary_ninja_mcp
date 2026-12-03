@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import binaryninja as bn
 from binaryninja import Settings
 
@@ -761,11 +763,12 @@ bn.log_info("Binary Ninja MCP plugin loaded successfully")
 
 # Auto-start and settings UI removed
 
-# One-time MCP client auto-setup: install bridge entry into popular MCP clients
+# Luoshu 的 HTTP 专用安装不创建 Python bridge 环境，也不改写其他 MCP 客户端配置。
 try:
-    from .utils.auto_setup import install_mcp_clients
+    if not (Path(__file__).resolve().parents[1] / ".luoshu-http-only").is_file():
+        from .utils.auto_setup import install_mcp_clients
 
-    _ = install_mcp_clients(quiet=True)
+        _ = install_mcp_clients(quiet=True)
 except Exception:
     # Best-effort; ignore failures to avoid disrupting plugin load
     pass
